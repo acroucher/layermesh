@@ -1428,6 +1428,13 @@ class mesh(_layered_object):
           *value* array (otherwise this will be auto-scaled)
         * *colourmap*: a Matplotlib colourmap object for shading the plot
           according to the *value* array (default *None*).
+        * *contours*: if *True*, draw contour lines of *value* using automatic
+          levels; if an integer or sequence, pass it as the contour levels to
+          Matplotlib's ``tricontour()`` (default *None*, no contours).
+        * *contour_colour*: colour of contour lines (default *'black'*).
+        * *contour_labels*: if *True*, label contour lines using
+          *label_format* (default *False*).
+        * *contour_linewidth*: line width of contour lines (default *0.5*).
         * *elevation*: used to specify an elevation instead of a layer.
         * *label*: a string (or *None*, the default) specifying what labels\
           are to be drawn at the centre of each column. Possible values are
@@ -1522,6 +1529,9 @@ class mesh(_layered_object):
                 layer_vals = vals[indices]
                 polys.set_array(layer_vals)
                 self._plot_colourbar(ax, polys, kwargs)
+                xs = [c.column.centre[0] for c in cells]
+                ys = [c.column.centre[1] for c in cells]
+                self._plot_contours(ax, xs, ys, layer_vals, kwargs)
                 if labels == 'value':
                     for c in cells:
                         col = c.column
@@ -1553,6 +1563,39 @@ class mesh(_layered_object):
                 value_label += ' (' + unit + ')'
             cbar.set_label(value_label)
 
+    def _plot_contours(self, ax, xs, ys, vals, kwargs):
+        """Adds contour lines for plotted values on specified axes."""
+
+        contours = kwargs.get('contours', None)
+        if contours is None or contours is False:
+            return None
+        if isinstance(contours, (int, float)) and not isinstance(contours, bool) and contours == 0:
+            return None
+        if hasattr(contours, '__len__') and len(contours) == 0:
+            return None
+
+        xs = np.asarray(xs, dtype = float)
+        ys = np.asarray(ys, dtype = float)
+        vals = np.asarray(vals, dtype = float)
+        mask = np.isfinite(xs) & np.isfinite(ys) & np.isfinite(vals)
+        xs, ys, vals = xs[mask], ys[mask], vals[mask]
+        if len(xs) < 3:
+            return None
+
+        contour_kwargs = {
+            'colors': kwargs.get('contour_colour', 'black'),
+            'linewidths': kwargs.get('contour_linewidth', 0.5),
+        }
+        if isinstance(contours, bool):
+            cs = ax.tricontour(xs, ys, vals, **contour_kwargs)
+        else:
+            cs = ax.tricontour(xs, ys, vals, levels = contours,
+                               **contour_kwargs)
+        if kwargs.get('contour_labels', False):
+            label_fmt = kwargs.get('label_format', '%g')
+            ax.clabel(cs, fmt = label_fmt)
+        return cs
+
     def slice_plot(self, line = 'x', **kwargs):
         """Creates a 2-D Matplotlib plot of the mesh through a specified
         vertical slice. The horizontal *line* defining the slice can be either:
@@ -1574,6 +1617,13 @@ class mesh(_layered_object):
           *value* array (otherwise this will be auto-scaled)
         * *colourmap*: a Matplotlib colourmap object for shading the plot
           according to the *value* array (default *None*).
+        * *contours*: if *True*, draw contour lines of *value* using automatic
+          levels; if an integer or sequence, pass it as the contour levels to
+          Matplotlib's ``tricontour()`` (default *None*, no contours).
+        * *contour_colour*: colour of contour lines (default *'black'*).
+        * *contour_labels*: if *True*, label contour lines using
+          *label_format* (default *False*).
+        * *contour_linewidth*: line width of contour lines (default *0.5*).
         * *label*: a string (or *None*, the default) specifying what labels\
           are to be drawn at the centre of each cell. Possible values are
           *'cell'* (to label cell indices) or *'value'* (to label with the
@@ -1676,6 +1726,9 @@ class mesh(_layered_object):
                     slice_vals = vals[indices]
                     polys.set_array(slice_vals)
                     self._plot_colourbar(ax, polys, kwargs)
+                    xs = [dcol[c.column.index] for c in slice_cells]
+                    ys = [c.layer.centre for c in slice_cells]
+                    self._plot_contours(ax, xs, ys, slice_vals, kwargs)
                     if labels == 'value':
                         for c in slice_cells:
                             col = c.column
